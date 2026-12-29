@@ -1,3 +1,4 @@
+import time
 import numpy as np
 import matplotlib.pyplot as plt
 from dataclasses import dataclass
@@ -10,12 +11,17 @@ class HestonParams:
     rho: float #correlation between the two Brownian motions
 
 
-def em_heston_paths(mu, hp, dt, n, num_paths):
+def em_heston_paths(mu, hp, dt, n, num_paths, init_var=0.04):
+    print(f"Running EM Heston simulation with {num_paths} paths...")
+    start = time.perf_counter()
+
+
+
     # Initialize matrices for stock prices and variances
     S = np.zeros((n + 1, num_paths))
     var = np.zeros((n + 1, num_paths))
     S[0, :] = 100.0
-    var[0, :] = 0.2
+    var[0, :] = init_var
     Z_1, Z_2, Delta_W_1, Delta_W_2 = np.zeros((n + 1, num_paths)), np.zeros((n + 1, num_paths)), np.zeros((n + 1, num_paths)), np.zeros((n + 1, num_paths))
 
     for i in range(num_paths):
@@ -31,6 +37,10 @@ def em_heston_paths(mu, hp, dt, n, num_paths):
         var[j, :] = var[j-1, :] + hp.kappa * (hp.theta - floored_var) * dt + hp.sigma * np.sqrt(floored_var) * Delta_W_2[j]
         S[j, :] = S[j-1, :] + mu * S[j-1, :] * dt + np.sqrt(floored_var) * S[j-1, :] * Delta_W_1[j]
     var = np.maximum(var, 0)  # var >= 0 after the loop
+
+
+
+    print(f"Simulation completed in {time.perf_counter() - start:.2f} seconds.")
     return S, var
 
 
@@ -52,29 +62,33 @@ def plot_heston_paths(t, S, var):
     plt.show()
 
 
-dt = 0.001     # time step
-T = 1.0       # total time
-n = int(round(T / dt))
-t = np.linspace(0, T, n + 1)
+def main(): 
+    dt = 0.001     # time step
+    T = 1.0       # total time
+    n = int(round(T / dt))
+    t = np.linspace(0, T, n + 1)
 
-mu = 0.05      # drift of the stock price
+    mu = 0.05      # drift of the stock price
 
-num_paths = 10  # number of paths 
+    num_paths = 10  # number of paths 
 
-#Initial Heston parameters 
-#Normal values: kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7
-hp = HestonParams(kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7)
+    #Initial Heston parameters 
+    #Normal values: kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7
+    hp = HestonParams(kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7)
 
-S, var = em_heston_paths(mu, hp, dt, n, num_paths)
-plot_heston_paths(t, S, var)
+    S, var = em_heston_paths(mu, hp, dt, n, num_paths)
+    plot_heston_paths(t, S, var)
 
 
 
-long_term_mean = np.mean(var[-1, :])
-print(f"Long-term mean of variance (last time step): {long_term_mean:.4f}")
+    long_term_mean = np.mean(var[-1, :])
+    print(f"Long-term mean of variance (last time step): {long_term_mean:.4f}")
 
-feller_ratio = 2 * hp.kappa * hp.theta / (hp.sigma ** 2)
-print(f"Feller ratio: {feller_ratio:.4f}")
+    feller_ratio = 2 * hp.kappa * hp.theta / (hp.sigma ** 2)
+    print(f"Feller ratio: {feller_ratio:.4f}")
+
+if __name__ == "__main__":
+    main()
 
 
 
