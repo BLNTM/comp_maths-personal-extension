@@ -1,5 +1,5 @@
 import numpy as np
-from em_heston_paths import HestonParams
+from b_em_heston_paths import HestonParams
 import matplotlib.pyplot as plt
 
 

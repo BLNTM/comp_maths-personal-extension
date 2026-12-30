@@ -1,4 +1,4 @@
-from em_heston_paths import HestonParams, em_heston_paths
+from b_em_heston_paths import HestonParams, em_heston_paths
 import numpy as np
 import matplotlib.pyplot as plt
 import scipy.stats
