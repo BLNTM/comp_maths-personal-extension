@@ -21,8 +21,6 @@ def phi(u, T, moneyness, r, hp: HestonParams, init_var):
     phi_2 = A * B * C
     return phi_2
 
-
-
 #Moneyness = S0/K
 def cos_intervals(T, moneyness, r, hp: HestonParams, init_var, L):
     "Calculate c1 and c2 as seen in 'Cosine Expansions for Option Pricing' paper by Fang and Oosterlee, p847 Table 11 Heston."
@@ -41,6 +39,12 @@ def cos_intervals(T, moneyness, r, hp: HestonParams, init_var, L):
     centre = np.log(moneyness) + c_1
     a = centre - L * np.sqrt(np.abs(c_2))
     b = centre + L * np.sqrt(np.abs(c_2))
+
+    #0 MUST BE CONTAINED BETWEEN A AND B ACCORDING TO THE PAPER SO RAISE ERROR IF NOT
+    tol = 1e-12
+    if not (a - tol <= 0 <= b + tol):
+        raise ValueError(f'0 has to be included in the COS interval to avoid pricing errors. Relevant info: \n T = {T}, hp = {hp}, moneyness = {moneyness}. \n a = {a}, b = {b}, L = {L} \n Good luck.')
+
     return a, b
 
 def plot_cos_densities(T, moneyness, r, hp: HestonParams, init_var, L, N):
@@ -51,7 +55,7 @@ def plot_cos_densities(T, moneyness, r, hp: HestonParams, init_var, L, N):
     hp - Heston parameters
     init_var - initial variance
     L - number of standard deviations to include in the interval [a,b]
-    N - number of cosine expansion terms to use (must be a power of 2)
+    N - number of cosine expansion terms to use 
 
     It takes these and uses the method described in Fang and Oosterlee (2008).
     Basically the 'analytical' approach to histogram.py.
@@ -62,7 +66,7 @@ def plot_cos_densities(T, moneyness, r, hp: HestonParams, init_var, L, N):
     u = np.zeros((N,))
     densities = np.zeros(len(y))
     
-    #Now calculate all of the densities F_k.
+    #Now calculate all of the density coffiecient F_k.
     for k in range(N):
         u[k] = k * np.pi / (b - a)
         phi_k = phi(u[k], T, moneyness, r, hp, init_var)
@@ -76,12 +80,98 @@ def plot_cos_densities(T, moneyness, r, hp: HestonParams, init_var, L, N):
 
 
     plt.plot(y, densities, label='Density')
-    plt.xlabel('y')
     plt.ylabel('Density')
-    plt.title('Option Density')
+    plt.xlabel('ln(S_T/K)')
     plt.legend()
     plt.show()
 
+def chi_k(k, a, b, c, d):
+    """Calculate the chi_k(c,d) term as seen in Fang and Oosterlee (2008) p832 eq 22."""
+    #Make the calculation look neater by simplifying a few variables that appear multiple times.
+    pi = np.pi
+    x = (k * pi * (d - a)) / (b - a)
+    y = (k * pi * (c - a)) / (b - a)
 
-#These are the parameters used in the paper by Fang and Oosterlee (2008) - the one I have a reference value for.
-plot_cos_densities(T=10.0, moneyness=1.0, r=0.00, hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711), init_var=0.0175, L=12, N=256)
+    chi = (1 / (1 + (k * pi / (b - a))**2)) * (np.cos(x) * np.exp(d) - np.cos(y) * np.exp(c) + (k * pi / (b - a)) * (np.sin(x) * np.exp(d) - np.sin(y) * np.exp(c)))
+    return chi
+
+def psi_k(k, a, b, c, d):
+    """Calculate the psi_k(c,d) term as seen in Fang and Oosterlee (2008) p832 eq 23."""
+    if k == 0:
+        return d-c
+    
+    #Make the calculation look neater by simplifying a few variables that appear multiple times.
+    x = (k * np.pi * (d - a)) / (b - a)
+    y = (k * np.pi * (c - a)) / (b - a)
+
+    psi = (np.sin(x) - np.sin(y)) * ((b - a) / (k * np.pi))
+    return psi
+
+def cos_call_price(S0, K, T, r, hp:HestonParams, init_var, L, N):
+    """
+    COS CALL PRICES
+     Works out the 'analytical' call price through the COS method.
+      It works out the interval on which to work this out. L is how many standard devs the interval is on both sides.
+      Then works out the payoff coefficients using the method outlined in Fang and Oosterlee (2008), using phi_2 from the Little Heston Trap. 
+      For a call price c = 0 and d = b. """
+
+    moneyness = S0/K
+    a,b = cos_intervals(T, moneyness, r, hp, init_var, L)
+    
+    #Init the payoff coefficients V_k and the u_k's
+    u, V = np.zeros(N), np.zeros(N)
+
+    for k in range(N):
+        u[k] = k * np.pi / (b - a)
+
+        V[k] = 2 / (b - a) * K * ( chi_k(k, a, b, 0, b) - psi_k(k, a, b, 0, b) )
+        V[k] = V[k] *  np.real(phi(u[k], T, moneyness, r, hp, init_var) * np.exp(-1j * u[k] * a))
+    V[0] = V[0] / 2 #Standard rule.
+    
+    call_price = np.sum(V) * np.exp(-r*T)
+    return call_price
+
+def cos_put_price(S0, K, T, r, hp:HestonParams, init_var, L, N):
+    """
+    COS PUT PRICES
+     Works out the 'analytical' put price through the COS method.
+      It works out the interval on which to work this out. L is how many standard devs the interval is on both sides.
+      Then works out the payoff coefficients using the method outlined in Fang and Oosterlee (2008), using phi_2 from the Little Heston Trap. 
+      For a put price c = a and d = 0."""
+
+    moneyness = S0/K
+    a,b = cos_intervals(T, moneyness, r, hp, init_var, L)
+    
+    #Init the payoff coefficients V_k and the u_k's
+    u, V = np.zeros(N), np.zeros(N)
+
+    for k in range(N):
+        u[k] = k * np.pi / (b - a)
+
+        V[k] = 2 / (b - a) * K * ( - chi_k(k, a, b, a, 0) + psi_k(k, a, b, a, 0) )
+        V[k] = V[k] *  np.real(phi(u[k], T, moneyness, r, hp, init_var) * np.exp(-1j * u[k] * a))
+    V[0] = V[0] / 2 #Standard rule.
+    
+    put_price = np.sum(V) * np.exp(-r*T)
+    return put_price
+
+
+def main():
+    #These are the parameters used in the paper by Fang and Oosterlee (2008) - the one I have a reference value for.
+    plot_cos_densities(T=10.0, moneyness=1.0, r=0.00, hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711), init_var=0.0175, L=12, N=256)
+
+    #Same parameters just laid out in a more useful way
+    T = 1.0
+    S0, K = 100, 100
+    r = 0.00
+    hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711)
+    init_var=0.0175
+    L=12
+    N=256
+
+    call_price = cos_call_price(S0, K, T, r, hp, init_var, L, N)
+    print(call_price)
+
+#Modular programming is usefuL!!    
+if __name__ == "__main__":
+    main()
