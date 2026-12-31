@@ -2,6 +2,13 @@ import time
 import numpy as np
 import matplotlib.pyplot as plt
 from dataclasses import dataclass
+from pathlib import Path
+import hashlib
+
+from pyparsing.common import cached_property
+
+RED, GREEN, YELLOW, BLUE, BOLD, RESET = "\033[31m", "\033[32m", "\033[33m", "\033[34m", "\033[1m", "\033[0m"
+
 
 @dataclass
 class HestonParams:
@@ -11,16 +18,15 @@ class HestonParams:
     rho: float #correlation between the two Brownian motions
 
 
-def em_heston_paths(mu, hp, dt, n, num_paths, init_var=0.04):
-    print(f"Running EM Heston simulation with {num_paths} paths...")
+def em_heston_paths(S0, mu, hp, dt, n, num_paths, init_var=0.04):
+    print(f"{BLUE} Running EM Heston simulation with {num_paths} paths...")
     start = time.perf_counter()
-
 
 
     # Initialize matrices for stock prices and variances
     S = np.zeros((n + 1, num_paths))
     var = np.zeros((n + 1, num_paths))
-    S[0, :] = 100.0
+    S[0, :] = S0
     var[0, :] = init_var
     Z_1, Z_2, Delta_W_1, Delta_W_2 = np.zeros((n + 1, num_paths)), np.zeros((n + 1, num_paths)), np.zeros((n + 1, num_paths)), np.zeros((n + 1, num_paths))
 
@@ -40,7 +46,10 @@ def em_heston_paths(mu, hp, dt, n, num_paths, init_var=0.04):
 
 
 
-    print(f"Simulation completed in {time.perf_counter() - start:.2f} seconds.")
+    print(f"{BLUE}EM Heston Paths Simulation completed in {time.perf_counter() - start:.2f} seconds for {num_paths} paths.  {RESET}")
+
+    #Save this so I don't have to run the same simulation again!
+
     return S, var
 
 
@@ -76,7 +85,7 @@ def main():
     #Normal values: kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7
     hp = HestonParams(kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7)
 
-    S, var = em_heston_paths(mu, hp, dt, n, num_paths)
+    S, var = em_heston_paths(100, mu, hp, dt, n, num_paths)
     plot_heston_paths(t, S, var)
 
 

@@ -62,12 +62,17 @@ def build_impl_vol_table(S0, r, hp: HestonParams, init_var, L, N,
         for j, strike in enumerate(strikes):
             price = cos_call_price(S0, strike, T, r, hp, init_var, L, N)
             impl_vol = implied_volatility(price, S0, strike, T, r, option_type='call')
-            table[i,j] = impl_vol * 100
+            table[i,j] = impl_vol 
             #print(f'i = {i}, T = {T} AAND j = {j}, strike = {strike}')
     return strikes, maturities, table
 
 
+def black_scholes_vega(S0, strike, T, r, impl_vol):
 
+    #d₁ = [ln(S0/K) + (r + σ²/2)T] / (σ√T),
+    d_1 = ( np.log(S0/strike) + (r + impl_vol ** 2 / 2) * T) / (impl_vol * np.sqrt(T))
+    vega = S0 * np.sqrt(T) * norm.pdf(d_1)
+    return vega
 
 
 def main()  :

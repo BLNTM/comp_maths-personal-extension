@@ -16,7 +16,7 @@ num_paths = 200_000  # number of paths
 #Normal values: kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7
 hp = HestonParams(kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7)
 
-S, var = em_heston_paths(mu, hp, dt, n, num_paths, init_var=0.04)
+S, var = em_heston_paths(100, mu, hp, dt, n, num_paths,  init_var=0.04)
 
 
 log_returns = np.log(S[-1, :] / S[0, :])

@@ -155,10 +155,9 @@ def cos_put_price(S0, K, T, r, hp:HestonParams, init_var, L, N):
     put_price = np.sum(V) * np.exp(-r*T)
     return put_price
 
-
 def main():
     #These are the parameters used in the paper by Fang and Oosterlee (2008) - the one I have a reference value for.
-    plot_cos_densities(T=10.0, moneyness=1.0, r=0.00, hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711), init_var=0.0175, L=12, N=256)
+    #plot_cos_densities(T=10.0, moneyness=1.0, r=0.00, hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711), init_var=0.0175, L=12, N=256)
 
     #Same parameters just laid out in a more useful way
     T = 1.0
@@ -170,7 +169,7 @@ def main():
     N=256
 
     call_price = cos_call_price(S0, K, T, r, hp, init_var, L, N)
-    print(call_price)
+    print(f'Calculating the call price for the following parameters. \n S0 = {S0}, K={K}, T={T}, r={r}, init_var = {init_var} \n HestonParams = {hp}\n L = {L} N={N} \n COS CALCULATED PRICE = {call_price}')
 
 #Modular programming is usefuL!!    
 if __name__ == "__main__":
