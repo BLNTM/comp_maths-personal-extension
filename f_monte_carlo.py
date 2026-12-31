@@ -7,14 +7,15 @@ from scipy.stats import norm
 from scipy.optimize import brentq
 import matplotlib.pyplot as plt
 import time
+from typing import Literal
 RED, GREEN, YELLOW, BLUE, BOLD, RESET = "\033[31m", "\033[32m", "\033[33m", "\033[34m", "\033[1m", "\033[0m"
 
 def call_or_put(S0, strike) -> Literal['put'] | Literal['call']:
     """Decides whether an option would have a smaller error under call or put pricing."""
-    if S0<strike:
-        return 'call'
-    else:
+    if S0>strike:
         return 'put'
+    else:
+        return 'call'
 
 def monte_carlo_prices(S, strikes, mu, dt, n, num_paths):
     """Calculates the price of an option using a Monte Carlo Method!
@@ -89,11 +90,12 @@ def main():
     #IF YOU WANT TO CHOOSE N AND HAVE DT
     
     'THINGS THAT I ACTUALLY WILL CHANGE'
-    maturities = np.linspace(1/12, 2, 24)
+    maturities = np.linspace(1/12, 1, 12)
     max_T = np.max(maturities)
     num_paths = 10_000
     strikes = np.linspace(80, 120, 5)
-    n = 384
+
+    n = int(round(384 * max_T)) # THIS IS SAYING THAT THERE ARE 384 STEPS IN A YEAR.
     dt = max_T / n
 
     #SIMULATE THE PRICES NOW JUST ONCE
@@ -101,27 +103,37 @@ def main():
 
 
     #Use mu = r here.
+    'Initialise all of the empty matrices and arrays'
+    cos_price = np.empty((len(maturities), len(strikes)))
+    cos_price.fill(np.nan)
+    mc_price, confidence_interval, _, mc_impl_vol, cos_impl_vol, impl_vol_err = np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))) 
+    mc_price.fill(np.nan)
+    confidence_interval.fill(np.nan)
+    mc_impl_vol.fill(np.nan)
+    cos_impl_vol.fill(np.nan)
+    impl_vol_err.fill(np.nan)
 
-    for j, T in enumerate(maturities):
-        
+    start = time.perf_counter()
+    'Loop over maturities first and then strikes - just for cos prices bc you  pass strikes as a vector into monte_carlo_prices and mc_and_cos_impl_vols.'
+    for i, T in enumerate(maturities):
+        row = int(round(n * T / max_T )) #Which row does this T go up to in terms of our full simulation? 
         #CALCULATE COS PRICES
-        cos_price = np.zeros(len(strikes))
-        for i, K in enumerate(strikes):
+        for j, K in enumerate(strikes):
             if call_or_put(S[0,0], K) == 'call':
-                cos_price[i] = cos_call_price(S0, K, T, r, hp, init_var, L, N)
+                cos_price[i,j] = cos_call_price(S0, K, T, r, hp, init_var, L, N)
             else:
-                cos_price[i] = cos_put_price(S0, K, T, r, hp, init_var, L, N)
+                cos_price[i,j] = cos_put_price(S0, K, T, r, hp, init_var, L, N)
 
         #CALCULATE MONTE CARLO PRICES TOO
-        mc_price, confidence_interval, _ = monte_carlo_prices(S, strikes, r, dt, n, num_paths)
+        mc_price[i, :], confidence_interval[i, :], _ = monte_carlo_prices(S[:row+1], strikes, r, dt, row, num_paths)
 
         #CALCULATE ALL IMPLIED VOLATILITIES
-        mc_impl_vol, cos_impl_vol, impl_vol_err = mc_and_cos_impl_vols(S, S0, strikes, mu, hp, dt, n, num_paths, init_var, L, N)
+        mc_impl_vol[i, :], cos_impl_vol[i, :], impl_vol_err[i, :] = mc_and_cos_impl_vols(S[:row+1], S0, strikes, mu, hp, dt, row, num_paths, init_var, L, N)
 
-
+    print(f'Looping and calculating everything except for the simulation took: {time.perf_counter() - start} seconds.')
 
     'PRINT EVERYTHING'
-    print(f'Parameters: S0 = {S0}, , r={r}, init_var = {init_var} HestonParams = {hp}, L = {L} N = {N} \n {YELLOW} strikes={strikes}, T={T} {RESET}')
+    print(f'Parameters: S0 = {S0}, , r={r}, init_var = {init_var} HestonParams = {hp}, L = {L} N = {N} \n {YELLOW} strikes={strikes}, maturities={maturities} {RESET}')
     print(f'MC Params: dt = {dt}, T = {T} so that n = {n}')
     print(f" {BOLD} COMPARISON OF PRICE ".center(50, "-"))
     print(f'{GREEN} MC Price = {mc_price} +- {confidence_interval}')
