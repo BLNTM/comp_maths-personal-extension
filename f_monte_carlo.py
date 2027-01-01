@@ -1,13 +1,13 @@
-from b_em_heston_paths import HestonParams, em_heston_paths
+import numbers
+
+from b_em_heston_paths import HestonParams, em_heston_paths, make_the_shocks, block_sum
 from d_cos_pricer import cos_call_price, cos_put_price
 from e_imlied_volatility import black_scholes_vega, implied_volatility
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
-from scipy.optimize import brentq
-import matplotlib.pyplot as plt
 import time
 from typing import Literal
+
 RED, GREEN, YELLOW, BLUE, BOLD, RESET = "\033[31m", "\033[32m", "\033[33m", "\033[34m", "\033[1m", "\033[0m"
 
 def call_or_put(S0, strike) -> Literal['put'] | Literal['call']:
@@ -44,7 +44,6 @@ def monte_carlo_prices(S, strikes, mu, dt, n, num_paths):
     confidence_interval = 1.96*standard_error
     return price, confidence_interval, standard_error
 
-
 def mc_and_cos_impl_vols(simulated_S, S0, strikes, mu, hp, dt, n, num_paths, init_var, L, N):
     """Calculates the MC and COS implied volatilities, as well as the error on that impl vol. 
         Takes in all the parameters and strikes as np.array and returns mc_impl_vol, cos_impl_vol, impl_vol_error as np arrays as well."""
@@ -73,7 +72,7 @@ def mc_and_cos_impl_vols(simulated_S, S0, strikes, mu, hp, dt, n, num_paths, ini
 
 def main():
 
-    #My default parameters
+    'Set My default parameters'
     S0 = 100
     r = 0.00
     hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711)
@@ -82,76 +81,100 @@ def main():
     L=12
     N=256
 
-    'Monte Carlo Additional Parameters - the time step matters and num_paths.'
-    #IF YOU WANT TO CHOOSE DT AND HAVE N 
-    #dt = 0.001     # time step
-    #n = int(round(T / dt))
 
-    #IF YOU WANT TO CHOOSE N AND HAVE DT
-    
-    'THINGS THAT I ACTUALLY WILL CHANGE'
-    maturities = np.linspace(1/12, 1, 12)
-    max_T = np.max(maturities)
+
+    'THINGS THAT I AM LOOPING OVER + NUMBER OF PATHS (so basically the things that actually will change)'
+
     num_paths = 10_000
+    
+    maturities = np.linspace(1/12, 1, 12)
     strikes = np.linspace(80, 120, 5)
 
-    n = int(round(384 * max_T)) # THIS IS SAYING THAT THERE ARE 384 STEPS IN A YEAR.
-    dt = max_T / n
 
-    #SIMULATE THE PRICES NOW JUST ONCE
-    S, var = em_heston_paths(S0, mu, hp, dt, n, num_paths, init_var)
+    max_T = np.max(maturities) #See how far I need to simulate
+    numbers_of_steps = np.array([384, 192, 96, 48, 24, 12]) * max_T #Ensure the correct step sizes PER YEAR 
+    max_n = int(round(np.max(numbers_of_steps)))
+    dt = max_T / max_n
+
+    #SIMULATE THE PRICES AND SHOCKS NOW JUST ONCE FOR THE MAXIMUM AMOUNT OF PRECISION AND TIME NEEDED
+    print('Making the shocks.')
+    Delta_W_1, Delta_W_2 = make_the_shocks(num_paths, max_n, dt, hp)
 
 
     #Use mu = r here.
     'Initialise all of the empty matrices and arrays'
     cos_price = np.empty((len(maturities), len(strikes)))
     cos_price.fill(np.nan)
-    mc_price, confidence_interval, _, mc_impl_vol, cos_impl_vol, impl_vol_err = np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))) 
+    mc_price, confidence_interval, standard_error, mc_impl_vol, cos_impl_vol, impl_vol_err = np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))), np.empty((len(maturities), len(strikes))) 
     mc_price.fill(np.nan)
     confidence_interval.fill(np.nan)
     mc_impl_vol.fill(np.nan)
     cos_impl_vol.fill(np.nan)
     impl_vol_err.fill(np.nan)
+    cache = []
 
-    start = time.perf_counter()
-    'Loop over maturities first and then strikes - just for cos prices bc you  pass strikes as a vector into monte_carlo_prices and mc_and_cos_impl_vols.'
-    for i, T in enumerate(maturities):
-        row = int(round(n * T / max_T )) #Which row does this T go up to in terms of our full simulation? 
-        #CALCULATE COS PRICES
-        for j, K in enumerate(strikes):
-            if call_or_put(S[0,0], K) == 'call':
-                cos_price[i,j] = cos_call_price(S0, K, T, r, hp, init_var, L, N)
-            else:
-                cos_price[i,j] = cos_put_price(S0, K, T, r, hp, init_var, L, N)
+    #N_current is number of steps in the whole simulation!
+    for n_current in numbers_of_steps:
+        start = time.perf_counter()
+        print(f'{GREEN} Now considering n_current = {n_current}... with dt = {dt} {RESET}')
+        #Set up the parameters for this particular run
+        n_current = int(n_current)
+        dt = max_T / n_current
+        #Create the new summed up shocks
+        block_size = max_n // n_current
+        Delta_W_1_current, Delta_W_2_current = block_sum(Delta_W_1, block_size), block_sum(Delta_W_2, block_size)
+        #Simulate the paths with these summed up shocks
+        S, var = em_heston_paths(S0, mu, hp, dt, n_current, num_paths, init_var, Delta_W_1_current, Delta_W_2_current)
 
-        #CALCULATE MONTE CARLO PRICES TOO
-        mc_price[i, :], confidence_interval[i, :], _ = monte_carlo_prices(S[:row+1], strikes, r, dt, row, num_paths)
+        'Loop over maturities first for the everything and then strikes just for cos prices bc you  pass strikes as a vector into monte_carlo_prices and mc_and_cos_impl_vols.'
+        for i, T in enumerate(maturities):
+            row = int(round(n_current * T / max_T )) #Which row does this T go up to in terms of our full simulation? 
+            
+            for j, K in enumerate(strikes): #CALCULATE COS PRICES
+                if call_or_put(S[0,0], K) == 'call':
+                    cos_price[i,j] = cos_call_price(S0, K, T, r, hp, init_var, L, N)
+                else:
+                    cos_price[i,j] = cos_put_price(S0, K, T, r, hp, init_var, L, N)
+            #CALCULATE MONTE CARLO PRICES TOO
+            mc_price[i, :], confidence_interval[i, :], standard_error[i,:] = monte_carlo_prices(S[:row+1], strikes, r, dt, row, num_paths)
 
-        #CALCULATE ALL IMPLIED VOLATILITIES
-        mc_impl_vol[i, :], cos_impl_vol[i, :], impl_vol_err[i, :] = mc_and_cos_impl_vols(S[:row+1], S0, strikes, mu, hp, dt, row, num_paths, init_var, L, N)
+            #CALCULATE ALL IMPLIED VOLATILITIES
+            mc_impl_vol[i, :], cos_impl_vol[i, :], impl_vol_err[i, :] = mc_and_cos_impl_vols(S[:row+1], S0, strikes, mu, hp, dt, row, num_paths, init_var, L, N)
 
-    print(f'Looping and calculating everything except for the simulation took: {time.perf_counter() - start} seconds.')
+            #Log these into an array -> to save it.
+            for j, K in enumerate(strikes): 
+                cache.append({"n_current": n_current, "maturity": T, "strike": K, 
+                              "spot": S0, "mu": mu, "r": r, "init_var": init_var, "HestonParams": hp, "L": L, "N": N,
+                              "cos_price": cos_price[i,j], "mc_price": mc_price[i,j], "mc_confidence_interval": confidence_interval[i,j], "mc_standard_error": standard_error[i,j],
+                              "mc_impl_vol": mc_impl_vol[i,j], "cos_impl_vol": cos_impl_vol[i,j], "impl_vol_err": impl_vol_err[i,j]})
+
+        print(f'Done with n_current = {n_current} in {time.perf_counter() - start} total')
+
+    data = pd.DataFrame(cache) 
+    data.to_csv(f'runs/{num_paths}.txt', index = False)
+
+
+
+
+    #print(f'Looping and calculating everything except for the simulation took: {time.perf_counter() - start} seconds.')
+
+
+
+
+
 
     'PRINT EVERYTHING'
-    print(f'Parameters: S0 = {S0}, , r={r}, init_var = {init_var} HestonParams = {hp}, L = {L} N = {N} \n {YELLOW} strikes={strikes}, maturities={maturities} {RESET}')
-    print(f'MC Params: dt = {dt}, T = {T} so that n = {n}')
-    print(f" {BOLD} COMPARISON OF PRICE ".center(50, "-"))
-    print(f'{GREEN} MC Price = {mc_price} +- {confidence_interval}')
-    print(f'{RED} COS Price = {cos_price} {RESET} ')
-    print(f" {BOLD} COMPARISON OF IMPLIED VOLATILITY ".center(50, "-"))
-    print(f'{GREEN} MC IMPL VOLS = {mc_impl_vol} +- {impl_vol_err}')
-    print(f'{RED} COS IMP VOLS = {cos_impl_vol} {RESET} ')
+    print(f'Parameters: S0 = {S0}, , r={r}, init_var = {init_var} HestonParams = {hp}, L = {L} N = {N} \n {YELLOW} strikes={strikes}, \n maturities={maturities} {RESET}')
+    #print(f" {BOLD} COMPARISON OF PRICE ".center(50, "-"))
+    #print(f'{GREEN} MC Price = {mc_price} +- {confidence_interval}')
+    #print(f'{RED} COS Price = {cos_price} {RESET} ')
+    #print(f" {BOLD} COMPARISON OF IMPLIED VOLATILITY ".center(50, "-"))
+    #print(f'{GREEN} MC IMPL VOLS = {mc_impl_vol} +- {impl_vol_err}')
+    #print(f'{RED} COS IMP VOLS = {cos_impl_vol} {RESET} ')
     
-
-
-
-
-
-
-
 
 
 #Modular programming is usefuL!!    
 if __name__ == "__main__":
+    print('Running main.. ')
     main()
-

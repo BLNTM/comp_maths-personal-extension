@@ -1,4 +1,4 @@
-from b_em_heston_paths import HestonParams, em_heston_paths
+from b_em_heston_paths import HestonParams, em_heston_paths, make_the_shocks
 import numpy as np
 import matplotlib.pyplot as plt
 import scipy.stats
@@ -16,7 +16,8 @@ num_paths = 200_000  # number of paths
 #Normal values: kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7
 hp = HestonParams(kappa=1.5, theta=0.04, sigma=0.8, rho=-0.7)
 
-S, var = em_heston_paths(100, mu, hp, dt, n, num_paths,  init_var=0.04)
+Delta_W_1, Delta_W_2 = make_the_shocks(num_paths, n, dt, hp)
+S, var = em_heston_paths(100, mu, hp, dt, n, num_paths,  0.04, Delta_W_1, Delta_W_2)
 
 
 log_returns = np.log(S[-1, :] / S[0, :])
