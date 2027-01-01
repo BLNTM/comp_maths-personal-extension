@@ -73,24 +73,24 @@ def main():
     'Set My default parameters'
     S0 = 100
     r = 0.00
-    hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711)
+    hp=HestonParams(kappa=1.5768, theta=0.0398, sigma=0.3, rho=-0.5711) #Also had sigma = 0.5751
     init_var=0.0175
     mu = 0.00
     L=12
     N=256
-
+    print(f'{RED} Feller condition 2*kappa*theta/sigma^2: {2*hp.kappa*hp.theta/hp.sigma**2}')
 
 
     'THINGS THAT I AM LOOPING OVER + NUMBER OF PATHS (so basically the things that actually will change)'
 
     num_paths = 500_000
     
-    maturities = np.linspace(0.5, 1, 12)
+    maturities = np.linspace(1/12, 1, 12)
     strikes = np.linspace(70, 130, 7)
 
 
     max_T = np.max(maturities) #See how far I need to simulate
-    numbers_of_steps = np.array([384, 192, 96, 48, 24, 12])   #Ensure the correct step sizes PER YEAR 
+    numbers_of_steps = np.array([384, 192, 96, 48, 24, 12]) * max_T  #Ensure the correct step sizes PER YEAR 
     max_n = int(round(np.max(numbers_of_steps)))
     dt = max_T / max_n
 
@@ -152,7 +152,7 @@ def main():
         print(f'Done with n_current = {n_current} in  {YELLOW} {(time.perf_counter() - start):.2f}s {RESET} total')
 
     data = pd.DataFrame(cache) 
-    data.to_csv(f'runs/{num_paths}_f.csv', index = False)
+    data.to_csv(f'runs/{num_paths}_sigma={hp.sigma}.csv', index = False)
 
 
 
