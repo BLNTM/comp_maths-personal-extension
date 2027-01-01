@@ -1,5 +1,3 @@
-import numbers
-
 from b_em_heston_paths import HestonParams, em_heston_paths, make_the_shocks, block_sum
 from d_cos_pricer import cos_call_price, cos_put_price
 from e_imlied_volatility import black_scholes_vega, implied_volatility
@@ -20,7 +18,7 @@ def call_or_put(S0, strike) -> Literal['put'] | Literal['call']:
 def monte_carlo_prices(S, strikes, mu, dt, n, num_paths):
     """Calculates the price of an option using a Monte Carlo Method!
         Takes in multiple strikes and outputs the price and confidence interval half-width as an array corresponding to those strikes.
-        Averages the payoffs = max( S_T - K, 0)."""
+        Averages the payoffs = max( S_T - K, 0). or max(K-S_T, 0) for a put"""
     
 
     #Initialise np arrays
@@ -71,7 +69,7 @@ def mc_and_cos_impl_vols(simulated_S, S0, strikes, mu, hp, dt, n, num_paths, ini
     return mc_impl_vol, cos_impl_vol, impl_vol_err
 
 def main():
-
+    total_start = time.perf_counter()
     'Set My default parameters'
     S0 = 100
     r = 0.00
@@ -85,21 +83,22 @@ def main():
 
     'THINGS THAT I AM LOOPING OVER + NUMBER OF PATHS (so basically the things that actually will change)'
 
-    num_paths = 10_000
+    num_paths = 500_000
     
-    maturities = np.linspace(1/12, 1, 12)
-    strikes = np.linspace(80, 120, 5)
+    maturities = np.linspace(0.5, 1, 12)
+    strikes = np.linspace(70, 130, 7)
 
 
     max_T = np.max(maturities) #See how far I need to simulate
-    numbers_of_steps = np.array([384, 192, 96, 48, 24, 12]) * max_T #Ensure the correct step sizes PER YEAR 
+    numbers_of_steps = np.array([384, 192, 96, 48, 24, 12])   #Ensure the correct step sizes PER YEAR 
     max_n = int(round(np.max(numbers_of_steps)))
     dt = max_T / max_n
 
     #SIMULATE THE PRICES AND SHOCKS NOW JUST ONCE FOR THE MAXIMUM AMOUNT OF PRECISION AND TIME NEEDED
-    print('Making the shocks.')
+    print(f'{BLUE} Making the shocks...{RESET}')
+    start = time.perf_counter()
     Delta_W_1, Delta_W_2 = make_the_shocks(num_paths, max_n, dt, hp)
-
+    print(f'{BOLD} Made the shocks in {YELLOW} {(time.perf_counter() - start):.2f}s {RESET}')
 
     #Use mu = r here.
     'Initialise all of the empty matrices and arrays'
@@ -116,7 +115,7 @@ def main():
     #N_current is number of steps in the whole simulation!
     for n_current in numbers_of_steps:
         start = time.perf_counter()
-        print(f'{GREEN} Now considering n_current = {n_current}... with dt = {dt} {RESET}')
+        print(f'{GREEN} Now considering n_current = {n_current}... {RESET}')
         #Set up the parameters for this particular run
         n_current = int(n_current)
         dt = max_T / n_current
@@ -144,19 +143,16 @@ def main():
             #Log these into an array -> to save it.
             for j, K in enumerate(strikes): 
                 cache.append({"n_current": n_current, "maturity": T, "strike": K, 
-                              "spot": S0, "mu": mu, "r": r, "init_var": init_var, "HestonParams": hp, "L": L, "N": N,
+                              "spot": S0, "mu": mu, "r": r, "init_var": init_var, "hp.kappa": hp.kappa, "hp.theta": hp.theta, "hp.sigma": hp.sigma, "hp.rho": hp.rho,
+                              "L": L, "N": N, 
                               "cos_price": cos_price[i,j], "mc_price": mc_price[i,j], "mc_confidence_interval": confidence_interval[i,j], "mc_standard_error": standard_error[i,j],
-                              "mc_impl_vol": mc_impl_vol[i,j], "cos_impl_vol": cos_impl_vol[i,j], "impl_vol_err": impl_vol_err[i,j]})
+                              "mc_impl_vol": mc_impl_vol[i,j], "cos_impl_vol": cos_impl_vol[i,j], "impl_vol_err": impl_vol_err[i,j],
+                              "num_paths": num_paths, "option_type": call_or_put(S[0,0], K)})
 
-        print(f'Done with n_current = {n_current} in {time.perf_counter() - start} total')
+        print(f'Done with n_current = {n_current} in  {YELLOW} {(time.perf_counter() - start):.2f}s {RESET} total')
 
     data = pd.DataFrame(cache) 
-    data.to_csv(f'runs/{num_paths}.txt', index = False)
-
-
-
-
-    #print(f'Looping and calculating everything except for the simulation took: {time.perf_counter() - start} seconds.')
+    data.to_csv(f'runs/{num_paths}_f.csv', index = False)
 
 
 
@@ -172,9 +168,9 @@ def main():
     #print(f'{GREEN} MC IMPL VOLS = {mc_impl_vol} +- {impl_vol_err}')
     #print(f'{RED} COS IMP VOLS = {cos_impl_vol} {RESET} ')
     
+    print(f'{RED} {BOLD} DONE EVERYTHING FOR NUM_PATHS = {num_paths} IN {(time.perf_counter() - total_start):.2f}s {RESET}')
 
 
 #Modular programming is usefuL!!    
 if __name__ == "__main__":
-    print('Running main.. ')
     main()
